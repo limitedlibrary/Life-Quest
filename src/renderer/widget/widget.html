@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+<title>Life Quest Widget</title>
+<link rel="stylesheet" href="widget.css" />
+</head>
+<body>
+  <div class="widget">
+    <header class="drag-handle">
+      <span class="title">⚔️ Life Quest</span>
+      <div class="controls no-drag">
+        <button id="btn-pin" class="icon-btn" title="最前面表示の切替">📌</button>
+        <button id="btn-open-main" class="icon-btn" title="管理画面を開く">🏰</button>
+        <button id="btn-hide" class="icon-btn" title="トレイに格納">—</button>
+      </div>
+    </header>
+
+    <section class="section">
+      <h2 class="section-title">デイリークエスト</h2>
+      <div id="quest-list" class="quest-list"></div>
+    </section>
+
+    <section class="section counters-section">
+      <h2 class="section-title">活動カウンター</h2>
+      <div id="counter-list" class="counter-list"></div>
+    </section>
+
+    <div id="toast" class="toast hidden">
+      <span id="toast-text"></span>
+      <button id="toast-undo" class="undo-btn">元に戻す</button>
+    </div>
+  </div>
+
+  <script type="module" src="widget.js"></script>
+</body>
+</html>

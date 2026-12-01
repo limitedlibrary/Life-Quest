@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+<title>Life Quest</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="sidebar">
+      <div class="brand">
+        <div class="brand-title">LIFE QUEST</div>
+        <div class="brand-sub">Ver.0.1</div>
+      </div>
+      <ul class="nav-list" id="nav-list">
+        <li data-view="dashboard" class="nav-item active"><span class="nav-icon">🏠</span>ダッシュボード</li>
+        <li data-view="activities" class="nav-item"><span class="nav-icon">📊</span>活動カウンター</li>
+        <li data-view="quests" class="nav-item"><span class="nav-icon">⚔️</span>クエスト</li>
+        <li data-view="achievements" class="nav-item"><span class="nav-icon">🏆</span>実績</li>
+        <li data-view="history" class="nav-item"><span class="nav-icon">📜</span>活動履歴</li>
+        <li data-view="settings" class="nav-item"><span class="nav-icon">⚙️</span>設定</li>
+      </ul>
+      <div class="sidebar-footer" id="app-version"></div>
+    </nav>
+    <main class="content" id="view-root"></main>
+  </div>
+
+  <div id="modal-root" class="modal-root hidden"></div>
+  <div id="notify-stack" class="notify-stack"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
