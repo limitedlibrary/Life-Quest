@@ -9,21 +9,28 @@
   --panel: #1b1d2b;
   --panel-border: #333652;
   --gold: #d4af37;
+  --gold-dim: #a4843a;
   --text: #e8e6f0;
-  --text-dim: #9a9ab0;
+  --text-dim: #adadc4;
   --accent: #5865f2;
   --danger: #e05a5a;
   --success: #4caf7d;
+  --font-scale: 1;
 }
 
-html, body {
+html {
+  height: 100%;
+}
+
+body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 13px;
   overflow: hidden;
   user-select: none;
+  zoom: var(--font-scale);
 }
 
 .widget {
@@ -78,6 +85,41 @@ header.drag-handle {
 .icon-btn.active {
   border-color: var(--gold);
   color: var(--gold);
+}
+
+.status-bar {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #22243a;
+  background: #191b29;
+}
+
+.mp-badge, .pending-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.mp-badge {
+  background: #28241a;
+  color: var(--gold);
+  border: 1px solid var(--gold-dim, #a4843a);
+}
+
+.pending-badge {
+  background: #1d2140;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+
+.pending-badge.hidden {
+  display: none;
 }
 
 .section {
@@ -244,4 +286,8 @@ header.drag-handle {
   font-size: 10px;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.undo-btn.hidden {
+  display: none;
 }

@@ -3,12 +3,17 @@
 import { escapeHtml, QUEST_TYPE_LABELS } from '../util.js';
 
 export async function renderDashboard(root) {
-  const [activities, questsWithProgress, achievementsWithProgress, review] = await Promise.all([
-    window.api.activities.list(),
-    window.api.quests.list({}),
-    window.api.achievements.list({}),
-    window.api.review.weekly(),
-  ]);
+  const [activities, questsWithProgress, achievementsWithProgress, review, mpSummary, mpTransactions, pendingGrants, budget] =
+    await Promise.all([
+      window.api.activities.list(),
+      window.api.quests.list({}),
+      window.api.achievements.list({}),
+      window.api.review.weekly(),
+      window.api.mp.summary(),
+      window.api.mp.transactions({}),
+      window.api.rewards.grants({ status: 'pending' }),
+      window.api.budget.summary(),
+    ]);
 
   const dailyQuests = questsWithProgress.filter((q) => q.quest.type === 'daily');
   const unlockedCount = achievementsWithProgress.filter((a) => a.unlock).length;
@@ -16,6 +21,12 @@ export async function renderDashboard(root) {
 
   const diffClass = review.diff > 0 ? 'up' : review.diff < 0 ? 'down' : '';
   const diffSign = review.diff > 0 ? '+' : '';
+
+  const weekStartMs = new Date(review.thisWeek.start).getTime();
+  const weekEndMs = new Date(review.thisWeek.end).getTime();
+  const weeklyMpEarned = mpTransactions
+    .filter((t) => t.amount > 0 && new Date(t.timestamp).getTime() >= weekStartMs && new Date(t.timestamp).getTime() < weekEndMs)
+    .reduce((acc, t) => acc + t.amount, 0);
 
   root.innerHTML = `
     <div class="view-header">
@@ -42,6 +53,25 @@ export async function renderDashboard(root) {
       <div class="stat-card">
         <div class="stat-label">解除済みの実績</div>
         <div class="stat-value">${unlockedCount} <span style="font-size:14px;color:var(--text-dim)">/ ${achievementsWithProgress.length}</span></div>
+      </div>
+    </div>
+
+    <div class="grid cols-4" style="margin-bottom:18px;">
+      <div class="stat-card">
+        <div class="stat-label">💠 所持MP</div>
+        <div class="stat-value">${mpSummary.balance}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">今週の獲得MP</div>
+        <div class="stat-value">+${weeklyMpEarned}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🎁 未受け取り報酬</div>
+        <div class="stat-value">${pendingGrants.length}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">今月の報酬予算残額</div>
+        <div class="stat-value" style="font-size:20px;">¥${budget.remaining.toLocaleString()}</div>
       </div>
     </div>
 

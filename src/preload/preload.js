@@ -33,6 +33,26 @@ const invokeChannels = new Set([
   'app:get-version',
   'backup:export',
   'backup:import',
+  'mp:summary',
+  'mp:transactions',
+  'mp:adjust',
+  'rewards:grants',
+  'rewards:claim',
+  'rewards:claim-all',
+  'shop:list',
+  'shop:create',
+  'shop:update',
+  'shop:delete',
+  'shop:redeem',
+  'redemptions:list',
+  'redemptions:mark-used',
+  'redemptions:cancel',
+  'budget:get',
+  'budget:update',
+  'budget:summary',
+  'integrity:list',
+  'integrity:resolve',
+  'samples:apply-rewards',
 ]);
 
 const eventChannels = new Set(['events:notify', 'events:data-changed']);
@@ -97,6 +117,40 @@ contextBridge.exposeInMainWorld('api', {
   backup: {
     export: () => invoke('backup:export'),
     import: () => invoke('backup:import'),
+  },
+  mp: {
+    summary: () => invoke('mp:summary'),
+    transactions: (opts) => invoke('mp:transactions', opts),
+    adjust: (input) => invoke('mp:adjust', input),
+  },
+  rewards: {
+    grants: (opts) => invoke('rewards:grants', opts),
+    claim: (grantId) => invoke('rewards:claim', grantId),
+    claimAll: () => invoke('rewards:claim-all'),
+  },
+  shop: {
+    list: (opts) => invoke('shop:list', opts),
+    create: (input) => invoke('shop:create', input),
+    update: (id, patch) => invoke('shop:update', { id, patch }),
+    remove: (id) => invoke('shop:delete', id),
+    redeem: (itemId) => invoke('shop:redeem', itemId),
+  },
+  redemptions: {
+    list: (opts) => invoke('redemptions:list', opts),
+    markUsed: (id) => invoke('redemptions:mark-used', id),
+    cancel: (id) => invoke('redemptions:cancel', id),
+  },
+  budget: {
+    get: () => invoke('budget:get'),
+    update: (patch) => invoke('budget:update', patch),
+    summary: (now) => invoke('budget:summary', { now }),
+  },
+  integrity: {
+    list: (opts) => invoke('integrity:list', opts),
+    resolve: (id) => invoke('integrity:resolve', id),
+  },
+  samples: {
+    applyRewards: () => invoke('samples:apply-rewards'),
   },
   app: {
     getVersion: () => invoke('app:get-version'),

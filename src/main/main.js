@@ -76,7 +76,7 @@ async function runSmokeTestSteps() {
   await new Promise((resolve) => mainWin.webContents.once('did-finish-load', resolve));
   await wait(800);
 
-  const views = ['dashboard', 'activities', 'quests', 'achievements', 'history', 'settings'];
+  const views = ['dashboard', 'activities', 'quests', 'achievements', 'rewards', 'history', 'settings'];
   for (const view of views) {
     await mainWin.webContents.executeJavaScript(
       `document.querySelector('[data-view="${view}"]').click()`
@@ -84,6 +84,15 @@ async function runSmokeTestSteps() {
     await wait(500);
     const len = await mainWin.webContents.executeJavaScript('document.getElementById("view-root").innerText.length');
     console.log(`[smoke-test] view=${view} text length=${len}`);
+  }
+
+  await mainWin.webContents.executeJavaScript(`document.querySelector('[data-view="rewards"]').click()`);
+  await wait(500);
+  for (const tab of ['receive', 'shop', 'owned', 'mp-history']) {
+    await mainWin.webContents.executeJavaScript(`document.querySelector('[data-tab="${tab}"]').click()`);
+    await wait(400);
+    const len = await mainWin.webContents.executeJavaScript('document.getElementById("reward-tab-body").innerText.length');
+    console.log(`[smoke-test] reward-tab=${tab} text length=${len}`);
   }
 
   await mainWin.webContents.executeJavaScript(`document.querySelector('[data-view="activities"]').click()`);
@@ -109,7 +118,28 @@ async function runSmokeTestSteps() {
     console.log(`[smoke-test] widget toast visible after add=${toastVisible}`);
     await widget.webContents.executeJavaScript(`document.getElementById('toast-undo').click()`);
     await wait(500);
+
+    // 今度は取り消さずに記録する → デイリークエスト達成 → 報酬グラント(未受け取り)が作られるはず
+    await widget.webContents.executeJavaScript(`document.querySelector('.counter-add').click()`);
+    await wait(500);
   }
+
+  const mpBefore = await mainWin.webContents.executeJavaScript(`window.api.mp.summary()`);
+  console.log(`[smoke-test] mp balance before claim=${mpBefore.balance}`);
+
+  await mainWin.webContents.executeJavaScript(`document.querySelector('[data-view="rewards"]').click()`);
+  await wait(500);
+  await mainWin.webContents.executeJavaScript(`document.querySelector('[data-tab="receive"]').click()`);
+  await wait(500);
+  const claimBtnCount = await mainWin.webContents.executeJavaScript(`document.querySelectorAll('[data-action="claim"]').length`);
+  console.log(`[smoke-test] pending claim buttons=${claimBtnCount}`);
+  if (claimBtnCount > 0) {
+    await mainWin.webContents.executeJavaScript(`document.querySelector('[data-action="claim"]').click()`);
+    await wait(500);
+  }
+
+  const mpAfter = await mainWin.webContents.executeJavaScript(`window.api.mp.summary()`);
+  console.log(`[smoke-test] mp balance after claim=${mpAfter.balance}`);
 
   console.log('[smoke-test] done');
 }

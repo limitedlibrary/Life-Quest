@@ -9,6 +9,10 @@ import {
   wireIconPicker,
   QUEST_TYPE_LABELS,
   toDatetimeLocalValue,
+  rewardFormHtml,
+  wireRewardForm,
+  readRewardFromForm,
+  rewardBadgeHtml,
 } from '../util.js';
 
 export async function renderQuests(root) {
@@ -99,6 +103,7 @@ function questCardHtml(quest, progress, activityById) {
       </div>
       <div class="quest-card-desc">${escapeHtml(quest.description || '')}</div>
       <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">対象: ${activity ? `${activity.icon || ''} ${escapeHtml(activity.name)}` : '(削除済み)'}</div>
+      ${rewardBadgeHtml(quest.reward) ? `<div style="margin-bottom:6px;">${rewardBadgeHtml(quest.reward)}</div>` : ''}
       <div class="quest-card-progress-label">
         <span>${progress.current} / ${progress.target}</span>
         <span>${progress.isCompleted ? '達成！' : ''}</span>
@@ -152,6 +157,7 @@ function openQuestForm(quest, activities) {
         <input type="text" name="icon" maxlength="4" value="${escapeHtml(quest?.icon || '⚔️')}" style="width:60px;" />
         ${iconPickerHtml('quest-icon', quest?.icon)}
       </div>
+      ${rewardFormHtml(quest?.reward)}
       <div class="form-actions">
         <button type="button" class="btn" id="cancel-btn">キャンセル</button>
         <button type="submit" class="btn primary">${isEdit ? '更新する' : '作成する'}</button>
@@ -163,6 +169,7 @@ function openQuestForm(quest, activities) {
     onMount: (body) => {
       const iconInput = body.querySelector('input[name="icon"]');
       wireIconPicker(body, 'quest-icon', iconInput);
+      wireRewardForm(body);
       body.querySelector('#cancel-btn').addEventListener('click', closeModal);
 
       const typeSelect = body.querySelector('#quest-type');
@@ -205,6 +212,7 @@ function openQuestForm(quest, activities) {
           icon: fd.get('icon'),
           startDate: type === 'season' && fd.get('startDate') ? new Date(fd.get('startDate')).toISOString() : null,
           endDate: (type === 'season' || type === 'main') && fd.get('endDate') ? new Date(fd.get('endDate')).toISOString() : null,
+          reward: readRewardFromForm(fd),
         };
         if (isEdit) {
           await window.api.quests.update(quest.id, input);

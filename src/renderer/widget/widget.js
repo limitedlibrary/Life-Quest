@@ -8,6 +8,8 @@ const toastUndoBtn = document.getElementById('toast-undo');
 const pinBtn = document.getElementById('btn-pin');
 const openMainBtn = document.getElementById('btn-open-main');
 const hideBtn = document.getElementById('btn-hide');
+const mpBalanceEl = document.getElementById('mp-balance');
+const pendingRewardsEl = document.getElementById('pending-rewards');
 
 let toastTimer = null;
 
@@ -27,10 +29,13 @@ function showToast(text, onUndo) {
   clearTimeout(toastTimer);
   toastTextEl.textContent = text;
   toastEl.classList.remove('hidden');
-  toastUndoBtn.onclick = () => {
-    onUndo();
-    hideToast();
-  };
+  toastUndoBtn.classList.toggle('hidden', !onUndo);
+  toastUndoBtn.onclick = onUndo
+    ? () => {
+        onUndo();
+        hideToast();
+      }
+    : null;
   toastTimer = setTimeout(hideToast, 6000);
 }
 
@@ -105,11 +110,23 @@ async function onAddActivity(activityId) {
   await refresh();
 }
 
+function renderRewardStatus(mpSummary, pendingGrants) {
+  mpBalanceEl.textContent = `💠 ${mpSummary.balance}`;
+  if (pendingGrants.length > 0) {
+    pendingRewardsEl.textContent = `🎁 ${pendingGrants.length}`;
+    pendingRewardsEl.classList.remove('hidden');
+  } else {
+    pendingRewardsEl.classList.add('hidden');
+  }
+}
+
 async function refresh() {
-  const [activities, questsWithProgress, logsToday] = await Promise.all([
+  const [activities, questsWithProgress, logsToday, mpSummary, pendingGrants] = await Promise.all([
     window.api.activities.list(),
     window.api.quests.list({}),
     window.api.logs.list({ start: startOfToday().toISOString(), end: endOfToday().toISOString() }),
+    window.api.mp.summary(),
+    window.api.rewards.grants({ status: 'pending' }),
   ]);
 
   const todayCounts = new Map();
@@ -119,6 +136,7 @@ async function refresh() {
 
   renderQuests(questsWithProgress);
   renderCounters(activities, todayCounts);
+  renderRewardStatus(mpSummary, pendingGrants);
 }
 
 async function initPinButton() {
@@ -139,8 +157,27 @@ function updatePinButton(active) {
 
 openMainBtn.addEventListener('click', () => window.api.window.openMain());
 hideBtn.addEventListener('click', () => window.api.widget.hide());
+mpBalanceEl.addEventListener('click', () => window.api.window.openMain());
+pendingRewardsEl.addEventListener('click', () => window.api.window.openMain());
 
-window.api.on('events:data-changed', () => refresh());
+window.api.on('events:data-changed', () => {
+  refresh();
+  applyFontScale();
+});
 
+window.api.on('events:notify', (event) => {
+  if (event.type === 'reward-claimed') {
+    const grant = event.payload.grant;
+    const mpAmount = grant.rewards.filter((r) => r.type === 'mp').reduce((a, r) => a + r.amount, 0);
+    showToast(`🎁 報酬を受け取りました！ +${mpAmount} MP`, null);
+  }
+});
+
+async function applyFontScale() {
+  const settings = await window.api.settings.get();
+  document.documentElement.style.setProperty('--font-scale', String(settings.fontScale || 1));
+}
+
+applyFontScale();
 initPinButton();
 refresh();

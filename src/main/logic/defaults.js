@@ -119,6 +119,7 @@ function createDefaultState() {
       endDate: null,
       icon: '🧊',
       archived: false,
+      reward: mpReward(5),
       createdAt: nowIso,
     },
     {
@@ -132,6 +133,7 @@ function createDefaultState() {
       endDate: null,
       icon: '🎓',
       archived: false,
+      reward: mpReward(20),
       createdAt: nowIso,
     },
     {
@@ -145,6 +147,7 @@ function createDefaultState() {
       endDate: null,
       icon: '🗿',
       archived: false,
+      reward: mpReward(100),
       createdAt: nowIso,
     },
     {
@@ -158,6 +161,7 @@ function createDefaultState() {
       endDate: null,
       icon: '🎬',
       archived: false,
+      reward: emptyReward(),
       createdAt: nowIso,
     },
     {
@@ -171,6 +175,7 @@ function createDefaultState() {
       endDate: null,
       icon: '📝',
       archived: false,
+      reward: emptyReward(),
       createdAt: nowIso,
     },
     {
@@ -184,6 +189,7 @@ function createDefaultState() {
       endDate: null,
       icon: '🗿',
       archived: false,
+      reward: emptyReward(),
       createdAt: nowIso,
     },
     {
@@ -197,6 +203,7 @@ function createDefaultState() {
       endDate: seasonEnd,
       icon: '✨',
       archived: false,
+      reward: emptyReward(),
       createdAt: nowIso,
     },
     {
@@ -210,6 +217,7 @@ function createDefaultState() {
       endDate: null,
       icon: '🔍',
       archived: false,
+      reward: emptyReward(),
       createdAt: nowIso,
     },
   ];
@@ -225,8 +233,17 @@ function createDefaultState() {
       requiredCount: count,
       hideUntilUnlocked: true,
       archived: false,
+      reward: emptyReward(),
       createdAt: nowIso,
     }));
+  }
+
+  function emptyReward() {
+    return { enabled: false, receiveMode: 'manual', items: [] };
+  }
+
+  function mpReward(amount) {
+    return { enabled: true, receiveMode: 'manual', items: [{ type: 'mp', amount }] };
   }
 
   const achievements = [
@@ -268,8 +285,31 @@ function createDefaultState() {
     ]),
   ];
 
+  // 初期サンプルの実績報酬（キャラクターモデル完成実績・アニメーション完成実績）
+  const modelFirstAchievement = achievements.find((a) => a.name === '初めてのキャラクター');
+  if (modelFirstAchievement) modelFirstAchievement.reward = mpReward(300);
+  const animationFirstAchievement = achievements.find((a) => a.name === '初めての動き');
+  if (animationFirstAchievement) animationFirstAchievement.reward = mpReward(500);
+
+  const rewardShopItems = createSampleShopItems().map((item) => ({
+    id: createId('shp'),
+    name: item.name,
+    description: item.description || '',
+    icon: item.icon || '🎁',
+    category: item.category || '',
+    costMp: item.costMp,
+    rewardType: item.rewardType,
+    moneyAmount: item.moneyAmount || 0,
+    timeActivityName: item.timeActivityName || '',
+    timeMinutes: item.timeMinutes || 0,
+    redemptionLimit: item.redemptionLimit || null,
+    enabled: item.enabled !== false,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }));
+
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     createdAt: nowIso,
     updatedAt: nowIso,
     activities,
@@ -278,14 +318,95 @@ function createDefaultState() {
     questCompletions: [],
     achievements,
     achievementUnlocks: [],
+    mpTransactions: [],
+    rewardGrants: [],
+    rewardShopItems,
+    redemptions: [],
+    integrityIssues: [],
+    rewardBudget: {
+      monthlyBudgetYen: 3000,
+      mpToYenRate: 1,
+      carryOverUnused: true,
+    },
     settings: {
       notificationsEnabled: true,
       soundEnabled: true,
       widgetAlwaysOnTop: true,
       widgetBounds: { x: null, y: null, width: 260, height: 380 },
       theme: 'dark',
+      fontScale: 1,
     },
   };
 }
 
-module.exports = { createDefaultState };
+// Ver.0.2で追加されたクエスト・実績報酬のサンプル設定。
+// 新規インストールでは createDefaultState() が直接これらの名前に対応する報酬を設定し、
+// Ver.0.1からの移行ユーザーは Store.applyRewardSamples() 経由でこれと同じ内容を任意に追加できる。
+function buildRewardSampleSpecs() {
+  return [
+    { kind: 'quest', name: 'Blenderを起動する', mp: 5 },
+    { kind: 'quest', name: '講座を視聴する', mp: 20 },
+    { kind: 'quest', name: '今週のモデル制作', mp: 100 },
+    { kind: 'achievement', name: '初めてのキャラクター', mp: 300 },
+    { kind: 'achievement', name: '初めての動き', mp: 500 },
+  ];
+}
+
+// 報酬交換所の初期サンプル。
+function createSampleShopItems() {
+  return [
+    {
+      name: '趣味予算500円',
+      description: '趣味や制作活動のための予算を500円分解放する。',
+      icon: '💰',
+      category: '金銭',
+      costMp: 500,
+      rewardType: 'money',
+      moneyAmount: 500,
+      enabled: true,
+    },
+    {
+      name: 'ゲーム時間30分追加',
+      description: 'ゲームを楽しむ時間を30分追加する。',
+      icon: '🎮',
+      category: '時間',
+      costMp: 100,
+      rewardType: 'time',
+      timeActivityName: 'ゲーム',
+      timeMinutes: 30,
+      enabled: true,
+    },
+    {
+      name: 'ゲーム時間60分追加',
+      description: 'ゲームを楽しむ時間を60分追加する。',
+      icon: '🎮',
+      category: '時間',
+      costMp: 200,
+      rewardType: 'time',
+      timeActivityName: 'ゲーム',
+      timeMinutes: 60,
+      enabled: true,
+    },
+    {
+      name: '制作素材購入予算1,000円',
+      description: '制作に使う素材購入のための予算を1,000円分解放する。',
+      icon: '🛒',
+      category: '金銭',
+      costMp: 1000,
+      rewardType: 'money',
+      moneyAmount: 1000,
+      enabled: true,
+    },
+    {
+      name: '好きな映画を観る',
+      description: '好きな映画を1本観る時間を自分に許可する。',
+      icon: '🎬',
+      category: '自由',
+      costMp: 200,
+      rewardType: 'free',
+      enabled: true,
+    },
+  ];
+}
+
+module.exports = { createDefaultState, buildRewardSampleSpecs, createSampleShopItems };

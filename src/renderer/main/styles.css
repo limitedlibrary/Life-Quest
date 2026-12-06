@@ -13,19 +13,25 @@
   --gold: #e3bf5c;
   --gold-dim: #a4843a;
   --text: #e9e8f2;
-  --text-dim: #9b9bb5;
+  --text-dim: #aeaec4;
   --accent: #6c7bff;
   --danger: #e05a5a;
   --success: #4caf7d;
   --locked: #3a3c4c;
+  --font-scale: 1;
 }
 
-html, body {
+html {
+  height: 100%;
+}
+
+body {
   height: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: "Segoe UI", "Yu Gothic UI", system-ui, sans-serif;
-  font-size: 14px;
+  font-size: 15px;
+  zoom: var(--font-scale);
 }
 
 button {
@@ -158,9 +164,9 @@ button {
   gap: 14px;
 }
 
-.grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
-.grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
-.grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.grid.cols-4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 
 .stat-card {
   background: var(--bg-soft);
@@ -520,6 +526,86 @@ table.data-table tr:hover td { background: #1f2234; }
   flex-wrap: wrap;
 }
 
+/* --- サブタブ（報酬画面内の切り替えなど） --- */
+
+.subtabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--panel-border);
+  padding-bottom: 10px;
+}
+
+.subtab-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.subtab-btn:hover { background: #1f2234; color: var(--text); }
+
+.subtab-btn.active {
+  background: #262b46;
+  border-color: var(--gold-dim);
+  color: var(--gold);
+}
+
+.mp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #28241a;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.reward-grant-row, .redemption-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.reward-grant-row .icon, .redemption-row .icon { font-size: 22px; width: 30px; text-align: center; }
+.reward-grant-row .info, .redemption-row .info { flex: 1; min-width: 0; }
+.reward-grant-row .title, .redemption-row .title { font-weight: 700; font-size: 13px; }
+.reward-grant-row .meta, .redemption-row .meta { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+.status-pill {
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: #22243a;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.status-pill.active { color: var(--accent); border: 1px solid var(--accent); background: #1d2140; }
+.status-pill.used { color: var(--text-dim); }
+.status-pill.cancelled { color: var(--danger); border: 1px solid var(--danger); background: #2a1a1a; }
+
+.integrity-card {
+  background: #2a1a1a;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
 .badge {
   display: inline-block;
   font-size: 10px;
@@ -527,4 +613,10 @@ table.data-table tr:hover td { background: #1f2234; }
   border-radius: 10px;
   background: #22243a;
   color: var(--text-dim);
+}
+
+.badge.reward-badge {
+  background: #2a2410;
+  color: var(--gold);
+  border: 1px solid var(--gold-dim);
 }

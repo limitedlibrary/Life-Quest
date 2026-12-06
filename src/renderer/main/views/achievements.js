@@ -1,6 +1,17 @@
 'use strict';
 
-import { escapeHtml, openModal, closeModal, confirmDialog, iconPickerHtml, wireIconPicker } from '../util.js';
+import {
+  escapeHtml,
+  openModal,
+  closeModal,
+  confirmDialog,
+  iconPickerHtml,
+  wireIconPicker,
+  rewardFormHtml,
+  wireRewardForm,
+  readRewardFromForm,
+  rewardBadgeHtml,
+} from '../util.js';
 
 export async function renderAchievements(root) {
   const [achievementsWithProgress, activities] = await Promise.all([
@@ -69,6 +80,7 @@ function achievementCardHtml({ achievement, status, unlock }) {
       <div class="achievement-name">${escapeHtml(name)}</div>
       <div class="achievement-desc">${escapeHtml(desc || '')}</div>
       <div class="achievement-progress">${status.current} / ${status.target}</div>
+      ${!mask ? rewardBadgeHtml(achievement.reward) : ''}
       ${unlock ? `<div class="achievement-unlocked-at">解除: ${new Date(unlock.unlockedAt).toLocaleDateString()}</div>` : ''}
       <div class="row-actions" style="justify-content:center;margin-top:10px;">
         <button class="btn small" data-action="edit" data-id="${achievement.id}">編集</button>
@@ -120,6 +132,7 @@ function openAchievementForm(achievement, activities) {
         <input type="checkbox" id="hide-until-unlocked" name="hideUntilUnlocked" ${achievement?.hideUntilUnlocked !== false ? 'checked' : ''} />
         <label for="hide-until-unlocked">解除するまで名前・説明を隠す（シークレット実績）</label>
       </div>
+      ${rewardFormHtml(achievement?.reward)}
       <div class="form-actions">
         <button type="button" class="btn" id="cancel-btn">キャンセル</button>
         <button type="submit" class="btn primary">${isEdit ? '更新する' : '作成する'}</button>
@@ -131,6 +144,7 @@ function openAchievementForm(achievement, activities) {
     onMount: (body) => {
       const iconInput = body.querySelector('input[name="icon"]');
       wireIconPicker(body, 'achievement-icon', iconInput);
+      wireRewardForm(body);
       body.querySelector('#cancel-btn').addEventListener('click', closeModal);
       body.querySelector('#achievement-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -143,6 +157,7 @@ function openAchievementForm(achievement, activities) {
           requiredCount: Number(fd.get('requiredCount')) || 1,
           icon: fd.get('icon'),
           hideUntilUnlocked: fd.get('hideUntilUnlocked') === 'on',
+          reward: readRewardFromForm(fd),
         };
         if (isEdit) {
           await window.api.achievements.update(achievement.id, input);
