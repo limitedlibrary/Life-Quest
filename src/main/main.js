@@ -142,8 +142,21 @@ async function runSmokeTestSteps() {
   console.log(`[smoke-test] mp balance after claim=${mpAfter.balance}`);
 
   // --- Life Quest Editor（マスターデータ管理）のヘッドレス確認 ---
-  const editorWin = windows.openEditorWindow();
-  await new Promise((resolve) => editorWin.webContents.once('did-finish-load', resolve));
+  // 本体の設定画面にある「エディターを開く」ボタン経由で開く（main window integration の確認）。
+  await mainWin.webContents.executeJavaScript(`document.querySelector('[data-view="settings"]').click()`);
+  await wait(400);
+  await mainWin.webContents.executeJavaScript(`document.getElementById('btn-open-editor').click()`);
+  const editorWin = await new Promise((resolve) => {
+    const check = () => {
+      const win = windows.getEditorWindow();
+      if (win) resolve(win);
+      else setTimeout(check, 100);
+    };
+    check();
+  });
+  if (editorWin.webContents.isLoading()) {
+    await new Promise((resolve) => editorWin.webContents.once('did-finish-load', resolve));
+  }
   await wait(600);
   const editorVersionText = await editorWin.webContents.executeJavaScript(
     `document.getElementById('editor-version').textContent`
@@ -210,6 +223,7 @@ function createTray() {
         click: () => windows.toggleWidgetVisibility(),
       },
       { label: '管理画面を開く', click: () => windows.openMainWindow() },
+      { label: 'Life Quest Editorを開く', click: () => windows.openEditorWindow() },
       { type: 'separator' },
       {
         label: '終了',

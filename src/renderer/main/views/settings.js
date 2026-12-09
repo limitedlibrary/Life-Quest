@@ -13,6 +13,17 @@ export async function renderSettings(root) {
     </div>
 
     <div class="panel">
+      <div class="panel-title">🛠️ Life Quest Editor</div>
+      <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">
+        活動・クエスト・実績・報酬交換所・報酬予算の内容を、表形式でまとめて編集できる別ウィンドウです。
+        編集した内容は、ここでの「反映」操作を行うまでゲーム本体には影響しません。
+      </p>
+      <div class="toolbar">
+        <button class="btn gold" id="btn-open-editor">エディターを開く</button>
+      </div>
+    </div>
+
+    <div class="panel">
       <div class="panel-title">通知・演出</div>
       <div class="form-row checkbox-row">
         <input type="checkbox" id="notifications-enabled" ${settings.notificationsEnabled !== false ? 'checked' : ''} />
@@ -88,12 +99,16 @@ export async function renderSettings(root) {
     <div class="panel">
       <div class="panel-title">このアプリについて</div>
       <div style="font-size:12px;color:var(--text-dim);line-height:1.8;">
-        Life Quest Ver.0.2<br/>
+        Life Quest Ver.0.3<br/>
         自分の学習・制作活動をクエストや実績のように記録・管理するデスクトップ常駐アプリです。<br/>
         データはこのPC内（Electronのユーザーデータフォルダ）にのみ保存され、外部サーバーへは送信されません。
       </div>
     </div>
   `;
+
+  root.querySelector('#btn-open-editor').addEventListener('click', () => {
+    window.api.editor.open();
+  });
 
   root.querySelector('#notifications-enabled').addEventListener('change', (e) => {
     window.api.settings.update({ notificationsEnabled: e.target.checked });

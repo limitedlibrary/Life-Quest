@@ -1,6 +1,6 @@
 {
   "name": "life-quest",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "自分の学習・制作活動をゲームのクエストのように記録・管理するデスクトップ常駐アプリ",
   "main": "src/main/main.js",
   "author": "Life Quest",
