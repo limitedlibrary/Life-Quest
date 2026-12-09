@@ -141,6 +141,57 @@ async function runSmokeTestSteps() {
   const mpAfter = await mainWin.webContents.executeJavaScript(`window.api.mp.summary()`);
   console.log(`[smoke-test] mp balance after claim=${mpAfter.balance}`);
 
+  // --- Life Quest Editor（マスターデータ管理）のヘッドレス確認 ---
+  const editorWin = windows.openEditorWindow();
+  await new Promise((resolve) => editorWin.webContents.once('did-finish-load', resolve));
+  await wait(600);
+  const editorVersionText = await editorWin.webContents.executeJavaScript(
+    `document.getElementById('editor-version').textContent`
+  );
+  console.log(`[smoke-test] editor window version label="${editorVersionText}"`);
+
+  for (const tab of ['activities', 'quests', 'achievements', 'shopItems', 'rewardBudget', 'simulation']) {
+    await editorWin.webContents.executeJavaScript(`document.querySelector('[data-tab="${tab}"]').click()`);
+    await wait(400);
+    const len = await editorWin.webContents.executeJavaScript(`document.getElementById('editor-content-body').innerText.length`);
+    console.log(`[smoke-test] editor tab=${tab} text length=${len}`);
+  }
+
+  await editorWin.webContents.executeJavaScript(`document.querySelector('[data-tab="activities"]').click()`);
+  await wait(400);
+  const rowCountBefore = await editorWin.webContents.executeJavaScript(`document.querySelectorAll('.master-table tbody tr').length`);
+  await editorWin.webContents.executeJavaScript(`document.getElementById('btn-add').click()`);
+  await wait(300);
+  const rowCountAfter = await editorWin.webContents.executeJavaScript(`document.querySelectorAll('.master-table tbody tr').length`);
+  console.log(`[smoke-test] editor add-row: before=${rowCountBefore} after=${rowCountAfter}`);
+
+  await editorWin.webContents.executeJavaScript(`document.getElementById('select-all').click()`);
+  await wait(200);
+  const selectionLabel = await editorWin.webContents.executeJavaScript(`document.getElementById('selection-count').textContent`);
+  console.log(`[smoke-test] editor select-all label="${selectionLabel}"`);
+  const bulkEditEnabled = await editorWin.webContents.executeJavaScript(`!document.getElementById('btn-bulk-edit').disabled`);
+  console.log(`[smoke-test] editor bulk-edit button enabled after select-all=${bulkEditEnabled}`);
+
+  await editorWin.webContents.executeJavaScript(`document.getElementById('btn-undo').click()`);
+  await wait(200);
+  const rowCountAfterUndo = await editorWin.webContents.executeJavaScript(`document.querySelectorAll('.master-table tbody tr').length`);
+  console.log(`[smoke-test] editor undo add-row: rows after undo=${rowCountAfterUndo}`);
+
+  await editorWin.webContents.executeJavaScript(`document.getElementById('btn-validate').click()`);
+  await wait(300);
+  const validateModalVisible = await editorWin.webContents.executeJavaScript(`!document.getElementById('modal-root').classList.contains('hidden')`);
+  console.log(`[smoke-test] editor validate modal opened=${validateModalVisible}`);
+  await editorWin.webContents.executeJavaScript(`document.getElementById('issues-ok')?.click()`);
+
+  const draft = await mainWin.webContents.executeJavaScript(`window.api.master.getDraft()`);
+  console.log(`[smoke-test] master draft: activities=${draft.activities.length} quests=${draft.quests.length} version=${draft.version}`);
+  const validation = await mainWin.webContents.executeJavaScript(`window.api.master.validate(${JSON.stringify(draft)})`);
+  console.log(`[smoke-test] master draft validation errorCount=${validation.errorCount}`);
+  const applyResult = await mainWin.webContents.executeJavaScript(
+    `window.api.master.apply(${JSON.stringify(draft)}, ${draft.version})`
+  );
+  console.log(`[smoke-test] master apply (no-op) ok=${applyResult.ok} newVersion=${applyResult.newVersion}`);
+
   console.log('[smoke-test] done');
 }
 

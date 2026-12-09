@@ -402,7 +402,7 @@ test('Ver.0.1(schemaVersion 1)のデータはVer.0.2へ移行でき、既存の�
     settings: { notificationsEnabled: true },
   };
   const migrated = migrate(v1Data);
-  assert.strictEqual(migrated.schemaVersion, 2);
+  assert.strictEqual(migrated.schemaVersion, 3);
   assert.deepStrictEqual(migrated.mpTransactions, []);
   assert.deepStrictEqual(migrated.rewardGrants, []);
   assert.deepStrictEqual(migrated.redemptions, []);
@@ -429,7 +429,7 @@ test('Store.load() はVer.0.1データを移行する前にバックアップを
 
     const store = new Store(dir);
     store.load();
-    assert.strictEqual(store.getState().schemaVersion, 2);
+    assert.strictEqual(store.getState().schemaVersion, 3);
 
     const files = fs.readdirSync(dir);
     assert.ok(files.some((f) => /^life-quest-data\.v1\..*\.json$/.test(f)), '移行前の生データが退避されている');

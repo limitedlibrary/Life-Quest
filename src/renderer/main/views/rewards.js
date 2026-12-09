@@ -196,7 +196,10 @@ async function renderShopTab(body) {
   body.querySelectorAll('[data-action="redeem"]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      const result = await callOrAlert(() => window.api.shop.redeem(btn.dataset.id));
+      // クリックごとに一意な要求IDを発行する。連続クリックや通信の再送で同じ要求が
+      // 二重に届いても、ストア側（redeemShopItem）がこのIDで重複を検出し、二重交換を防ぐ。
+      if (!btn.dataset.requestId) btn.dataset.requestId = crypto.randomUUID();
+      const result = await callOrAlert(() => window.api.shop.redeem(btn.dataset.id, btn.dataset.requestId));
       if (result) await alertDialog(`「${result.rewardNameSnapshot}」と交換しました！`);
       btn.disabled = false;
     });

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';" />
+<title>Life Quest Editor</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="editor-shell">
+    <header class="editor-header">
+      <div class="editor-title-group">
+        <div class="editor-title">LIFE QUEST EDITOR</div>
+        <div class="editor-version" id="editor-version"></div>
+        <div class="dirty-indicator hidden" id="dirty-indicator">● 未反映の変更があります</div>
+      </div>
+      <div class="editor-global-actions">
+        <button class="btn" id="btn-import-json">JSONを読み込む</button>
+        <button class="btn" id="btn-export-json">JSONを書き出す</button>
+        <button class="btn" id="btn-validate">検証</button>
+        <button class="btn primary" id="btn-apply">ゲームに反映…</button>
+      </div>
+    </header>
+    <div class="editor-body">
+      <nav class="editor-tabs" id="editor-tabs">
+        <button class="tab-item active" data-tab="activities">📊 活動マスター</button>
+        <button class="tab-item" data-tab="quests">⚔️ クエストマスター</button>
+        <button class="tab-item" data-tab="achievements">🏆 実績マスター</button>
+        <button class="tab-item" data-tab="shopItems">🎁 報酬交換所マスター</button>
+        <button class="tab-item" data-tab="rewardBudget">💰 報酬予算設定</button>
+        <button class="tab-item" data-tab="simulation">📈 バランス確認</button>
+      </nav>
+      <main class="editor-content">
+        <div class="collection-toolbar-extra" id="collection-csv-toolbar"></div>
+        <div class="editor-content-body" id="editor-content-body"></div>
+      </main>
+    </div>
+  </div>
+  <div id="modal-root" class="modal-root hidden"></div>
+  <div id="editor-toast" class="toast hidden"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

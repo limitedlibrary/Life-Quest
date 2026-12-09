@@ -185,8 +185,8 @@ function registerIpcHandlers({ store, windows }) {
     windows.broadcast('events:data-changed', null);
     return true;
   });
-  ipcMain.handle('shop:redeem', (_e, itemId) => {
-    const redemption = store.redeemShopItem(itemId);
+  ipcMain.handle('shop:redeem', (_e, { itemId, requestId } = {}) => {
+    const redemption = store.redeemShopItem(itemId, requestId);
     windows.broadcast('events:data-changed', null);
     return redemption;
   });
@@ -255,6 +255,127 @@ function registerIpcHandlers({ store, windows }) {
     } catch (err) {
       return { ok: false, error: String(err.message || err) };
     }
+  });
+
+  registerEditorIpcHandlers({ store, windows });
+}
+
+// --- Life Quest Editor（マスターデータ管理） -----------------------------------------
+// エディターは必ず「ドラフトの取得→編集→検証→反映」の順で本体データへ反映する。
+// master:apply が成功した場合のみ events:data-changed をブロードキャストし、
+// ゲーム本体（main/widget）と他のエディターウィンドウへ変更を伝える。
+function registerEditorIpcHandlers({ store, windows }) {
+  const batchOps = require('./logic/batchOps');
+  const importExport = require('./logic/importExport');
+  const { simulateBalance } = require('./logic/simulation');
+  const { COLLECTIONS, BUDGET_SCHEMA } = require('./logic/schema');
+
+  ipcMain.handle('editor:open', () => {
+    windows.openEditorWindow();
+    return true;
+  });
+
+  // レンダラー（エディターのテーブルUI）へ渡すスキーマ定義。virtualフィールドのget/set関数は
+  // IPC（構造化複製）を越えられないため、JSON化で自然に取り除かれる（レンダラー側では
+  // schemaClient.jsが同じ規則をJavaScriptとして再実装し、見た目上は同じ振る舞いになる）。
+  ipcMain.handle('master:get-schema', () => JSON.parse(JSON.stringify({ collections: COLLECTIONS, budget: BUDGET_SCHEMA })));
+
+  ipcMain.handle('master:get-draft', () => store.getMasterDraft());
+  ipcMain.handle('master:get-version', () => store.getMasterVersion());
+  ipcMain.handle('master:validate', (_e, draft) => store.validateMaster(draft));
+  ipcMain.handle('master:diff', (_e, draft) => store.diffMaster(draft));
+  ipcMain.handle('master:simulate', (_e, draft) => simulateBalance(draft));
+
+  ipcMain.handle('master:apply', (_e, { draft, expectedVersion } = {}) => {
+    const result = store.applyMasterDraft(draft, expectedVersion);
+    if (result.ok) {
+      windows.broadcast('events:data-changed', null);
+    }
+    return result;
+  });
+
+  // --- 一括操作（複製・一括編集・多段階実績の生成） ---
+  ipcMain.handle('master:batch-duplicate', (_e, { collection, rows, selectedIds }) =>
+    batchOps.duplicateRows(collection, rows, selectedIds)
+  );
+  ipcMain.handle('master:batch-set-field', (_e, { collection, rows, selectedIds, field, value }) =>
+    batchOps.bulkSetField(collection, rows, selectedIds, field, value)
+  );
+  ipcMain.handle('master:batch-set-reward-mp', (_e, { collection, rows, selectedIds, mp }) =>
+    batchOps.bulkSetRewardMp(collection, rows, selectedIds, mp)
+  );
+  ipcMain.handle('master:batch-set-category', (_e, { collection, rows, selectedIds, category }) =>
+    batchOps.bulkSetCategory(collection, rows, selectedIds, category)
+  );
+  ipcMain.handle('master:batch-set-target-count', (_e, { rows, selectedIds, targetCount }) =>
+    batchOps.bulkSetTargetCount(rows, selectedIds, targetCount)
+  );
+  ipcMain.handle('master:batch-generate-staged-achievements', (_e, spec) =>
+    batchOps.generateStagedAchievements(spec)
+  );
+
+  // --- JSON入出力（マスターデータ全体） ---
+  ipcMain.handle('master:export-json', async (_e, draft) => {
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: 'マスターデータの保存先（JSON）',
+      defaultPath: `life-quest-master-${new Date().toISOString().slice(0, 10)}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (canceled || !filePath) return { ok: false };
+    fs.writeFileSync(filePath, importExport.exportMasterJson(draft), 'utf-8');
+    return { ok: true, filePath };
+  });
+
+  ipcMain.handle('master:import-json', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: '読み込むマスターデータ（JSON）を選択',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (canceled || !filePaths || !filePaths[0]) return { ok: false };
+    const text = fs.readFileSync(filePaths[0], 'utf-8');
+    const draft = importExport.importMasterJson(text);
+    return { ok: true, draft };
+  });
+
+  // --- CSV入出力（コレクション単位） ---
+  const CSV_COLLECTION_LABELS = { activities: '活動', quests: 'クエスト', achievements: '実績', shopItems: '報酬交換所' };
+
+  ipcMain.handle('master:export-csv', async (_e, { collection, rows }) => {
+    const label = CSV_COLLECTION_LABELS[collection] || collection;
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: `${label}マスターの保存先（CSV）`,
+      defaultPath: `life-quest-${collection}-${new Date().toISOString().slice(0, 10)}.csv`,
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (canceled || !filePath) return { ok: false };
+    fs.writeFileSync(filePath, importExport.exportCollectionCsv(collection, rows), 'utf-8');
+    return { ok: true, filePath };
+  });
+
+  ipcMain.handle('master:csv-template', async (_e, { collection }) => {
+    const label = CSV_COLLECTION_LABELS[collection] || collection;
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: `${label}マスターの空テンプレートの保存先（CSV）`,
+      defaultPath: `life-quest-${collection}-template.csv`,
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (canceled || !filePath) return { ok: false };
+    fs.writeFileSync(filePath, importExport.csvTemplate(collection), 'utf-8');
+    return { ok: true, filePath };
+  });
+
+  ipcMain.handle('master:import-csv', async (_e, { collection, currentRows }) => {
+    const label = CSV_COLLECTION_LABELS[collection] || collection;
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      title: `読み込む${label}マスター（CSV）を選択`,
+      properties: ['openFile'],
+      filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+    if (canceled || !filePaths || !filePaths[0]) return { ok: false };
+    const text = fs.readFileSync(filePaths[0], 'utf-8');
+    const result = importExport.importCollectionCsv(collection, text, currentRows);
+    return { ok: true, ...result };
   });
 }
 

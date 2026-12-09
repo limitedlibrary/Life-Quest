@@ -121,6 +121,7 @@ function createDefaultState() {
       archived: false,
       reward: mpReward(5),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -135,6 +136,7 @@ function createDefaultState() {
       archived: false,
       reward: mpReward(20),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -149,6 +151,7 @@ function createDefaultState() {
       archived: false,
       reward: mpReward(100),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -163,6 +166,7 @@ function createDefaultState() {
       archived: false,
       reward: emptyReward(),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -177,6 +181,7 @@ function createDefaultState() {
       archived: false,
       reward: emptyReward(),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -191,6 +196,7 @@ function createDefaultState() {
       archived: false,
       reward: emptyReward(),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -205,6 +211,7 @@ function createDefaultState() {
       archived: false,
       reward: emptyReward(),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
     {
       id: createId('qst'),
@@ -219,6 +226,7 @@ function createDefaultState() {
       archived: false,
       reward: emptyReward(),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     },
   ];
 
@@ -235,6 +243,7 @@ function createDefaultState() {
       archived: false,
       reward: emptyReward(),
       createdAt: nowIso,
+      ruleUpdatedAt: null,
     }));
   }
 
@@ -309,9 +318,11 @@ function createDefaultState() {
   }));
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     createdAt: nowIso,
     updatedAt: nowIso,
+    masterVersion: 1,
+    masterSnapshots: [],
     activities,
     activityLogs: [],
     quests,
@@ -328,6 +339,7 @@ function createDefaultState() {
       mpToYenRate: 1,
       carryOverUnused: true,
     },
+    rewardBudgetHistory: [],
     settings: {
       notificationsEnabled: true,
       soundEnabled: true,

@@ -8,6 +8,7 @@ const WIDGET_MIN_HEIGHT = 260;
 
 let widgetWindow = null;
 let mainWindow = null;
+let editorWindow = null;
 let config = { preloadPath: null, getSettings: () => ({}) };
 
 function init(cfg) {
@@ -131,12 +132,53 @@ function openMainWindow() {
   return mainWindow;
 }
 
+// Life Quest Editor（マスターデータ管理用の別ウィンドウ）。ゲーム本体（widget/main）とは
+// 別のウィンドウとして開く。閉じても既存のデータには影響しない（ドラフトはエディターの
+// ウィンドウ内メモリにのみ保持され、反映ボタンを押すまで本体のデータへは一切書き込まれない）。
+function openEditorWindow() {
+  if (editorWindow && !editorWindow.isDestroyed()) {
+    editorWindow.show();
+    editorWindow.focus();
+    return editorWindow;
+  }
+
+  editorWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 960,
+    minHeight: 600,
+    backgroundColor: '#0e0f17',
+    show: false,
+    webPreferences: {
+      preload: config.preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  editorWindow.setMenuBarVisibility(false);
+  editorWindow.loadFile(path.join(__dirname, '..', 'renderer', 'editor', 'index.html'));
+  editorWindow.once('ready-to-show', () => editorWindow.show());
+  wireConsoleForwarding(editorWindow, 'editor');
+
+  editorWindow.on('closed', () => {
+    editorWindow = null;
+  });
+
+  return editorWindow;
+}
+
 function getWidgetWindow() {
   return widgetWindow;
 }
 
 function getMainWindow() {
   return mainWindow;
+}
+
+function getEditorWindow() {
+  return editorWindow;
 }
 
 function toggleWidgetVisibility() {
@@ -146,7 +188,7 @@ function toggleWidgetVisibility() {
 }
 
 function getAllWindows() {
-  return [widgetWindow, mainWindow].filter((w) => w && !w.isDestroyed());
+  return [widgetWindow, mainWindow, editorWindow].filter((w) => w && !w.isDestroyed());
 }
 
 function broadcast(channel, payload) {
@@ -159,8 +201,10 @@ module.exports = {
   init,
   createWidgetWindow,
   openMainWindow,
+  openEditorWindow,
   getWidgetWindow,
   getMainWindow,
+  getEditorWindow,
   toggleWidgetVisibility,
   getAllWindows,
   broadcast,

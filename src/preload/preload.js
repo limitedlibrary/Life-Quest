@@ -53,6 +53,25 @@ const invokeChannels = new Set([
   'integrity:list',
   'integrity:resolve',
   'samples:apply-rewards',
+  'editor:open',
+  'master:get-schema',
+  'master:get-draft',
+  'master:get-version',
+  'master:validate',
+  'master:diff',
+  'master:simulate',
+  'master:apply',
+  'master:batch-duplicate',
+  'master:batch-set-field',
+  'master:batch-set-reward-mp',
+  'master:batch-set-category',
+  'master:batch-set-target-count',
+  'master:batch-generate-staged-achievements',
+  'master:export-json',
+  'master:import-json',
+  'master:export-csv',
+  'master:csv-template',
+  'master:import-csv',
 ]);
 
 const eventChannels = new Set(['events:notify', 'events:data-changed']);
@@ -133,7 +152,7 @@ contextBridge.exposeInMainWorld('api', {
     create: (input) => invoke('shop:create', input),
     update: (id, patch) => invoke('shop:update', { id, patch }),
     remove: (id) => invoke('shop:delete', id),
-    redeem: (itemId) => invoke('shop:redeem', itemId),
+    redeem: (itemId, requestId) => invoke('shop:redeem', { itemId, requestId }),
   },
   redemptions: {
     list: (opts) => invoke('redemptions:list', opts),
@@ -154,6 +173,34 @@ contextBridge.exposeInMainWorld('api', {
   },
   app: {
     getVersion: () => invoke('app:get-version'),
+  },
+  editor: {
+    open: () => invoke('editor:open'),
+  },
+  master: {
+    getSchema: () => invoke('master:get-schema'),
+    getDraft: () => invoke('master:get-draft'),
+    getVersion: () => invoke('master:get-version'),
+    validate: (draft) => invoke('master:validate', draft),
+    diff: (draft) => invoke('master:diff', draft),
+    simulate: (draft) => invoke('master:simulate', draft),
+    apply: (draft, expectedVersion) => invoke('master:apply', { draft, expectedVersion }),
+    batchDuplicate: (collection, rows, selectedIds) =>
+      invoke('master:batch-duplicate', { collection, rows, selectedIds }),
+    batchSetField: (collection, rows, selectedIds, field, value) =>
+      invoke('master:batch-set-field', { collection, rows, selectedIds, field, value }),
+    batchSetRewardMp: (collection, rows, selectedIds, mp) =>
+      invoke('master:batch-set-reward-mp', { collection, rows, selectedIds, mp }),
+    batchSetCategory: (collection, rows, selectedIds, category) =>
+      invoke('master:batch-set-category', { collection, rows, selectedIds, category }),
+    batchSetTargetCount: (rows, selectedIds, targetCount) =>
+      invoke('master:batch-set-target-count', { rows, selectedIds, targetCount }),
+    batchGenerateStagedAchievements: (spec) => invoke('master:batch-generate-staged-achievements', spec),
+    exportJson: (draft) => invoke('master:export-json', draft),
+    importJson: () => invoke('master:import-json'),
+    exportCsv: (collection, rows) => invoke('master:export-csv', { collection, rows }),
+    csvTemplate: (collection) => invoke('master:csv-template', { collection }),
+    importCsv: (collection, currentRows) => invoke('master:import-csv', { collection, currentRows }),
   },
   on: (channel, callback) => on(channel, callback),
 });
