@@ -14,6 +14,10 @@ const periods = require('../src/main/logic/periods');
 const progress = require('../src/main/logic/progress');
 const budgetLogic = require('../src/main/logic/budget');
 const { Store, migrate } = require('../src/main/store');
+const { validateMasterDraft } = require('../src/main/logic/validate');
+const batchOps = require('../src/main/logic/batchOps');
+const importExport = require('../src/main/logic/importExport');
+const { simulateBalance } = require('../src/main/logic/simulation');
 
 let passed = 0;
 function test(name, fn) {
@@ -505,6 +509,333 @@ test('サンプル報酬の追加は既存の設定を上書きせず、同名�
     assert.strictEqual(result2.shopItemsAdded.length, 0, '2回目は同名アイテムが既にあるため追加されない');
     assert.strictEqual(result2.questsUpdated.length, 0, '既に報酬が有効になっているクエストは上書きされない');
     assert.strictEqual(store.listShopItems().length, shopCountAfterFirst, '交換所アイテムが重複して増えない');
+  });
+});
+
+console.log('masterData.js (Ver.0.3 マスターデータ管理・エディター基盤)');
+
+test('マスタードラフトを編集しただけでは本体のデータは変わらない（反映するまで変更なし）', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const original = JSON.parse(JSON.stringify(store.getState().activities));
+    draft.activities[0].name = '編集中（未反映）';
+    draft.quests.push({ id: 'qst_temp_cancel', name: 'キャンセルされるクエスト', type: 'daily', activityId: draft.activities[0].id, targetCount: 1, archived: false });
+    // ここで何もapplyしない（エディターでキャンセルした想定）
+    assert.deepStrictEqual(store.getState().activities, original, 'ドラフトを直接編集してもライブデータは変わらない');
+    assert.strictEqual(store.getState().quests.some((q) => q.id === 'qst_temp_cancel'), false, 'キャンセルしたクエストは本体に反映されない');
+  });
+});
+
+test('反映(applyMasterDraft)でマスターデータが本体に反映され、masterVersionが進む', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const beforeVersion = draft.version;
+    draft.activities[0].name = '反映後の名前';
+    const result = store.applyMasterDraft(draft, beforeVersion);
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(store.getState().activities[0].name, '反映後の名前');
+    assert.strictEqual(store.getMasterVersion(), beforeVersion + 1);
+  });
+});
+
+test('検証：IDの重複を検出する', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    draft.activities.push({ ...draft.activities[0] });
+    const v = store.validateMaster(draft);
+    assert.ok(v.errorCount > 0);
+    assert.ok(v.issues.some((i) => i.message.includes('重複')));
+  });
+});
+
+test('検証：存在しない活動を参照するクエスト・実績（参照切れ）を検出する', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    draft.quests[0].activityId = 'act_does_not_exist';
+    const v = store.validateMaster(draft);
+    assert.ok(v.issues.some((i) => i.collection === 'quests' && i.field === 'activityId' && i.message.includes('見つかりません')));
+  });
+});
+
+test('検証：必須項目の欠落や範囲外の値（不正なデータ）を検出する', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    draft.activities[0].incrementValue = 0; // min:1違反
+    draft.quests[0].name = '';
+    const v = store.validateMaster(draft);
+    assert.ok(v.issues.some((i) => i.collection === 'activities' && i.field === 'incrementValue'));
+    assert.ok(v.issues.some((i) => i.collection === 'quests' && i.field === 'name'));
+  });
+});
+
+test('検証：報酬交換所は報酬種別に応じた必須項目をチェックする', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    draft.shopItems.push({ id: 'shp_invalid', name: '不正な金銭報酬', costMp: 10, rewardType: 'money', moneyAmount: 0, enabled: true });
+    const v = validateMasterDraft(draft);
+    assert.ok(v.issues.some((i) => i.field === 'moneyAmount'));
+  });
+});
+
+test('検証エラーがあるドラフトは反映されない（ライブデータは変化しない、全部or無しの反映）', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const before = JSON.parse(JSON.stringify(store.getState().activities));
+    draft.activities[0].incrementValue = 0;
+    draft.activities[1].name = '検証エラーがあっても一緒に反映されないはずの変更';
+    const result = store.applyMasterDraft(draft, draft.version);
+    assert.strictEqual(result.ok, false);
+    assert.ok(result.validation.errorCount > 0);
+    assert.deepStrictEqual(store.getState().activities, before, '検証エラー時はライブデータが1件も変わらない');
+  });
+});
+
+test('個別編集画面とエディターの競合：ドラフト取得後に本体側で更新があった場合、反映は競合として拒否される', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    store.createActivity({ name: '本体側（個別編集画面）で追加', unit: '回', incrementValue: 1 }); // masterVersionが進む
+    draft.activities[0].name = 'エディター側での変更';
+    const result = store.applyMasterDraft(draft, draft.version);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.conflict, true);
+    assert.strictEqual(store.getState().activities[0].name !== 'エディター側での変更', true, '競合時は反映されない');
+  });
+});
+
+test('反映直前のバックアップ書き込みに失敗した場合、反映されずライブデータは変化しない', () => {
+  withTempStore((store, dir) => {
+    const draft = store.getMasterDraft();
+    const before = JSON.parse(JSON.stringify(store.getState().activities));
+    draft.activities[0].name = '反映されないはずの名前';
+    fs.rmSync(dir, { recursive: true, force: true }); // バックアップ先ディレクトリ自体を失わせて書き込みを失敗させる
+    assert.throws(() => store.applyMasterDraft(draft, draft.version));
+    assert.deepStrictEqual(store.getState().activities, before);
+  });
+});
+
+test('反映でクエストの達成回数を厳しく変更しても、既に確定した過去の達成履歴・MPは書き換わらない', () => {
+  withTempStore((store) => {
+    const activity = store.createActivity({ name: '保護テスト活動', unit: '回', incrementValue: 1 });
+    const quest = store.createQuest({
+      name: '保護テストクエスト',
+      type: 'daily',
+      activityId: activity.id,
+      targetCount: 1,
+      reward: { enabled: true, receiveMode: 'auto', items: [{ type: 'mp', amount: 10 }] },
+    });
+    store.addLog({ activityId: activity.id, amount: 1 });
+    assert.strictEqual(store.getMpSummary().balance, 10, '自動受け取りで即座にMPが増える');
+
+    const draft = store.getMasterDraft();
+    draft.quests.find((q) => q.id === quest.id).targetCount = 5; // 条件を厳しくする
+    const result = store.applyMasterDraft(draft, draft.version);
+    assert.strictEqual(result.ok, true);
+
+    assert.strictEqual(store.getMpSummary().balance, 10, '過去に確定したMPは変化しない');
+    const completion = store.getState().questCompletions.find((c) => c.questId === quest.id);
+    assert.ok(completion, '過去の達成記録は残る（取り消されない）');
+    const liveQuest = store.getState().quests.find((q) => q.id === quest.id);
+    assert.strictEqual(liveQuest.targetCount, 5, '今後の判定には新しい条件が使われる');
+    assert.ok(liveQuest.ruleUpdatedAt, '条件変更日時が記録される');
+  });
+});
+
+test('クエストの達成条件を変更すると、既に終わった過去の期間は新しい条件で遡って達成扱いにならない（次回の対象期間から適用）', () => {
+  withTempStore((store) => {
+    const activity = store.createActivity({ name: 'タイミングテスト活動', unit: '回', incrementValue: 1 });
+    const quest = store.createQuest({ name: 'タイミングテストクエスト', type: 'daily', activityId: activity.id, targetCount: 5 });
+
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    store.addLog({ activityId: activity.id, amount: 3, timestamp: yesterday.toISOString() }); // 当時の条件(5回)では未達成のまま期間終了
+
+    store.updateQuest(quest.id, { targetCount: 3 }); // 達成条件を3回に緩和（この時点でruleUpdatedAtが記録される）
+
+    const yesterdayKey = periods.getPeriodRange('daily', yesterday).key;
+    const yesterdayCompletion = store.getState().questCompletions.find(
+      (c) => c.questId === quest.id && c.periodKey === yesterdayKey
+    );
+    assert.strictEqual(yesterdayCompletion, undefined, '既に終わった昨日の期間は、緩和後の条件で遡って達成扱いにならない');
+
+    store.addLog({ activityId: activity.id, amount: 3, timestamp: new Date().toISOString() });
+    const todayKey = periods.getPeriodRange('daily', new Date()).key;
+    const todayCompletion = store.getState().questCompletions.find(
+      (c) => c.questId === quest.id && c.periodKey === todayKey
+    );
+    assert.ok(todayCompletion, '今日（条件変更後に迎える期間）は新しい条件がそのまま適用される');
+  });
+});
+
+test('Ver.0.2(schemaVersion 2)のデータはVer.0.3へ移行でき、masterVersion・スナップショット・ruleUpdatedAt等が補完される', () => {
+  const nowIso = new Date().toISOString();
+  const v2Data = {
+    schemaVersion: 2,
+    activities: [{ id: 'act1', name: '既存活動', archived: false }],
+    activityLogs: [],
+    quests: [{ id: 'q1', name: '既存クエスト', type: 'daily', activityId: 'act1', targetCount: 1, archived: false, reward: { enabled: false, receiveMode: 'manual', items: [] }, createdAt: nowIso }],
+    achievements: [{ id: 'ach1', name: '既存実績', activityId: 'act1', requiredCount: 1, archived: false, reward: { enabled: false, receiveMode: 'manual', items: [] }, createdAt: nowIso }],
+    questCompletions: [{ id: 'qc1', questId: 'q1', periodKey: '2026-01-01', completedAt: nowIso }],
+    achievementUnlocks: [{ id: 'au1', achievementId: 'ach1', unlockedAt: nowIso }],
+    mpTransactions: [],
+    rewardGrants: [],
+    rewardShopItems: [],
+    redemptions: [{ id: 'rdm1', rewardItemId: 'shp1', status: 'active' }],
+    integrityIssues: [],
+    rewardBudget: { monthlyBudgetYen: 3000, mpToYenRate: 1, carryOverUnused: true },
+    settings: { notificationsEnabled: true, fontScale: 1 },
+  };
+  const migrated = migrate(v2Data);
+  assert.strictEqual(migrated.schemaVersion, 3);
+  assert.strictEqual(migrated.masterVersion, 1);
+  assert.deepStrictEqual(migrated.masterSnapshots, []);
+  assert.strictEqual(migrated.quests[0].ruleUpdatedAt, null, '移行直後は一度も編集されていない扱い（制限なしの挙動を保つ）');
+  assert.strictEqual(migrated.achievements[0].ruleUpdatedAt, null);
+  assert.strictEqual(migrated.questCompletions[0].targetCountSnapshot, 1, '既存の達成記録にスナップショットが補完される');
+  assert.strictEqual(migrated.achievementUnlocks[0].requiredCountAtUnlock, 1);
+  assert.strictEqual(migrated.redemptions[0].requestId, null);
+  assert.strictEqual(migrated.rewardBudgetHistory.length, 1);
+  assert.strictEqual(migrated.rewardBudgetHistory[0].effectiveMonthKey, '0001-01');
+});
+
+test('マスターデータの反映結果は、アプリ再起動相当（Storeの再読み込み）後も維持される', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'life-quest-test-'));
+  try {
+    const store1 = new Store(dir);
+    store1.load();
+    const draft = store1.getMasterDraft();
+    draft.activities[0].name = '再起動後も残るはずの名前';
+    draft.activities.push({
+      id: 'act_restart_test', name: '再起動後も残る新規活動', description: '', category: '',
+      icon: '⭐', unit: '回', incrementValue: 2, showInWidget: true, archived: false,
+    });
+    const result = store1.applyMasterDraft(draft, draft.version);
+    assert.strictEqual(result.ok, true);
+
+    const store2 = new Store(dir);
+    store2.load();
+    assert.strictEqual(store2.getState().activities[0].name, '再起動後も残るはずの名前');
+    assert.ok(store2.getState().activities.some((a) => a.id === 'act_restart_test'), '新規追加したマスターデータも維持される');
+    assert.strictEqual(store2.getMasterVersion(), result.newVersion);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('差分(diffMasterDraft)は追加・更新・削除を正しく検出する', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    draft.activities[0].name = '更新後';
+    const removedId = draft.activities[1].id;
+    draft.activities = draft.activities.filter((a) => a.id !== removedId);
+    draft.activities.push({
+      id: 'act_new_one', name: '新規', description: '', category: '', icon: '⭐',
+      unit: '回', incrementValue: 1, showInWidget: true, archived: false,
+    });
+    const diff = store.diffMaster(draft);
+    const activitiesDiff = diff.collections.find((c) => c.collection === 'activities');
+    assert.strictEqual(activitiesDiff.added.length, 1);
+    assert.strictEqual(activitiesDiff.updated.length, 1);
+    assert.strictEqual(activitiesDiff.removed.length, 1);
+  });
+});
+
+test('削除保護：活動履歴がある活動をドラフトから削除しても、完全削除ではなく無効化（archived）される', () => {
+  withTempStore((store) => {
+    const activity = store.createActivity({ name: '履歴保護テスト', unit: '回', incrementValue: 1 });
+    store.addLog({ activityId: activity.id, amount: 1 });
+
+    const draft = store.getMasterDraft();
+    draft.activities = draft.activities.filter((a) => a.id !== activity.id);
+    draft.quests = draft.quests.filter((q) => q.activityId !== activity.id);
+    draft.achievements = draft.achievements.filter((a) => a.activityId !== activity.id);
+
+    const result = store.applyMasterDraft(draft, draft.version);
+    assert.strictEqual(result.ok, true);
+    const stillThere = store.getState().activities.find((a) => a.id === activity.id);
+    assert.ok(stillThere, '活動履歴がある活動は完全には削除されない');
+    assert.strictEqual(stillThere.archived, true, '代わりに無効化（archived）される');
+    assert.ok(store.getState().activityLogs.some((l) => l.activityId === activity.id), '活動履歴そのものは残る');
+  });
+});
+
+test('CSVの入出力は日本語・カンマ・改行を含む値を正しく往復させる（Excel互換のBOM付き）', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const activity = draft.activities[0];
+    activity.description = '説明文、カンマと\n改行、"引用符"を含む';
+    activity.category = '日本語カテゴリ';
+    const csv = importExport.exportCollectionCsv('activities', draft.activities);
+    assert.strictEqual(csv.charCodeAt(0), 0xfeff, 'ExcelのためUTF-8 BOM付きで出力される');
+    const result = importExport.importCollectionCsv('activities', csv, draft.activities);
+    const roundTripped = result.rows.find((r) => r.id === activity.id);
+    assert.strictEqual(roundTripped.description, activity.description);
+    assert.strictEqual(roundTripped.category, activity.category);
+  });
+});
+
+test('CSVインポートは、CSVに存在しない既存フィールドを失わない（マージであり、全体の置き換えではない）', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const activity = draft.activities[0];
+    const partialCsv = `﻿活動ID,活動名\r\n${activity.id},名前だけ変更\r\n`;
+    const result = importExport.importCollectionCsv('activities', partialCsv, draft.activities);
+    const updated = result.rows.find((r) => r.id === activity.id);
+    assert.strictEqual(updated.name, '名前だけ変更');
+    assert.strictEqual(updated.icon, activity.icon, 'CSVに含まれない項目（アイコン等）は既存の値のまま残る');
+    assert.strictEqual(result.rows.length, draft.activities.length, '他の行は変更されず、件数も変わらない');
+  });
+});
+
+test('CSVインポートでID列が無い場合はエラーになる（反映されない）', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    assert.throws(() => importExport.importCollectionCsv('activities', '﻿活動名\r\nテスト\r\n', draft.activities));
+  });
+});
+
+test('JSONの入出力はformatVersionを含み、未対応バージョンはエラーになる', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const json = importExport.exportMasterJson(draft);
+    const parsed = JSON.parse(json);
+    assert.ok(parsed.formatVersion >= 1);
+    const reimported = importExport.importMasterJson(json);
+    assert.strictEqual(reimported.quests.length, draft.quests.length);
+    assert.throws(() => importExport.importMasterJson(JSON.stringify({ formatVersion: 9999 })));
+  });
+});
+
+test('一括操作：複製・報酬MP一括設定・多段階実績の生成が正しく動く', () => {
+  withTempStore((store) => {
+    const draft = store.getMasterDraft();
+    const dup = batchOps.duplicateRows('quests', draft.quests, [draft.quests[0].id]);
+    assert.strictEqual(dup.rows.length, draft.quests.length + 1);
+    assert.ok(dup.added[0].name.endsWith('のコピー'));
+
+    const mpResult = batchOps.bulkSetRewardMp('quests', dup.rows, dup.rows.map((r) => r.id), 42);
+    assert.ok(
+      mpResult.rows.every((q) => {
+        const mp = (q.reward.items || []).find((i) => i.type === 'mp');
+        return mp && mp.amount === 42;
+      })
+    );
+
+    const activity = draft.activities[0];
+    const staged = batchOps.generateStagedAchievements({ baseName: 'テスト実績', activityId: activity.id, thresholds: [1, 5, 10] });
+    assert.strictEqual(staged.added.length, 3);
+    assert.deepStrictEqual(staged.added.map((a) => a.requiredCount), [1, 5, 10]);
+  });
+});
+
+test('簡易バランスシミュレーション：同じ活動を対象にした複数クエストのMPを正しく合算し、実績の一度限りMPとは区別する', () => {
+  withTempStore((store) => {
+    const activity = store.createActivity({ name: 'シミュ活動', unit: '回', incrementValue: 1 });
+    store.createQuest({ name: 'デイリーA', type: 'daily', activityId: activity.id, targetCount: 1, reward: { enabled: true, receiveMode: 'manual', items: [{ type: 'mp', amount: 10 }] } });
+    store.createQuest({ name: 'デイリーB', type: 'daily', activityId: activity.id, targetCount: 1, reward: { enabled: true, receiveMode: 'manual', items: [{ type: 'mp', amount: 5 }] } });
+    store.createAchievement({ name: '実績A', activityId: activity.id, requiredCount: 1, reward: { enabled: true, receiveMode: 'manual', items: [{ type: 'mp', amount: 100 }] } });
+    const draft = store.getMasterDraft();
+    const result = simulateBalance(draft);
+    assert.ok(result.recurring.mpByType.daily >= 15, '同じ活動を対象にした複数のデイリークエストのMPが正しく合算される');
+    assert.ok(result.oneTime.total >= 100, '実績の一度限りMPはクエストの継続的なMPとは別に集計される');
   });
 });
 
